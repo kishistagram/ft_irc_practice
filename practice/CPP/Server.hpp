@@ -1,0 +1,42 @@
+#ifndef SERVER_HPP
+#define SERVER_HPP
+
+#include "Client.hpp"
+
+#include <vector>
+#include <map>
+#include <string>
+#include <poll.h>
+
+class Server
+{
+	private:
+		int							_listenFd;
+		int							_nextId;
+		std::vector<struct pollfd> 	_pollFds;
+		std::map<int, Client>		_clients;
+
+		Server(const Server &other);
+		Server &operator=(const Server &other);
+
+		void initSocket(int port);
+		void setNonBlocking(int fd);
+
+		void acceptClient();
+		void receiveData(int fd);
+		void sendData(int fd);
+		void removeClient(int fd);
+
+		void processMessages(int fd);
+		void broadcast(int authorFd, const std::string &message);
+
+		void updatePollEvents();
+
+	public:
+		Server(int port);
+		~Server();
+
+		void run();
+};
+
+#endif
