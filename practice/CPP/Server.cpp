@@ -14,6 +14,9 @@
 // for debuggin
 #include <bitset>
 
+#include <signal.h>
+extern volatile sig_atomic_t g_running;
+
 // ============================================================
 // 1. Constructor / Destructor
 // ============================================================
@@ -201,15 +204,38 @@ POLLHUP	16	00010000
 POLLNVAL	32	00100000
 */
 
+void Server::updatePollEvents()
+{
+    for (std::size_t i = 0; i < _pollFds.size(); ++i)
+    {
+        _pollFds[i].events = POLLIN;
+
+        int fd = _pollFds[i].fd;
+
+        if (fd == _listenFd)
+            continue;
+
+        std::map<int, Client>::iterator it;
+
+        it = _clients.find(fd);
+
+        if (it != _clients.end()
+            && !it->second.getSendBuffer().empty())
+        {
+            _pollFds[i].events |= POLLOUT;
+        }
+    }
+}
+
 void Server::waitForEvents()
 {
 	int ready = poll(
 		&_pollFds[0],
 		_pollFds.size(),
-		-1
+		1000
 	);
 
-	if (ready == -1)
+	if (ready == -1 && g_running)
 		throw std::runtime_error("poll failed");
 }
 
@@ -306,36 +332,19 @@ void Server::processPollEvents()
 
 void Server::run()
 {
-	while (true)
+	while (g_running)
 	{
 		updatePollEvents();
 		waitForEvents();
+
+		if (!g_running)
+			break;
+
 		processPollEvents();
 	}
 }
 
-void Server::updatePollEvents()
-{
-    for (std::size_t i = 0; i < _pollFds.size(); ++i)
-    {
-        _pollFds[i].events = POLLIN;
 
-        int fd = _pollFds[i].fd;
-
-        if (fd == _listenFd)
-            continue;
-
-        std::map<int, Client>::iterator it;
-
-        it = _clients.find(fd);
-
-        if (it != _clients.end()
-            && !it->second.getSendBuffer().empty())
-        {
-            _pollFds[i].events |= POLLOUT;
-        }
-    }
-}
 
 // ============================================================
 // 4. Client Connection

@@ -7,6 +7,8 @@
 #include <string>
 #include <signal.h>
 
+volatile sig_atomic_t g_running = 1;
+
 
 static int checkPort(const char *arg)
 {
@@ -19,7 +21,7 @@ static int checkPort(const char *arg)
 		throw std::invalid_argument("Invalid port format");
 	if (port < 1 || port > 65535)
 		throw std::out_of_range("Invalid port range");
-		
+
 	return port;
 }
 
@@ -31,10 +33,20 @@ static std::string checkPassword(const std::string &password)
 	return password;
 }
 
+static void signalHandler(int signum)
+{
+	(void)signum;
+	g_running = 0;
+}
+
 static void setSignal()
 {
 	if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
 		throw std::runtime_error("signal failed");
+	if (signal(SIGINT, signalHandler) == SIG_ERR)
+		throw std::runtime_error("SIGINT setup failed");
+	if (signal(SIGTERM, signalHandler) == SIG_ERR)
+		throw std::runtime_error("SIGTERM setup failed");
 }
 
 int main(int argc, char **argv)
