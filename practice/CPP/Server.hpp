@@ -13,6 +13,7 @@ class Server
 	private:
 		int							_listenFd;
 		int							_nextId;
+		std::string					_password;
 		std::vector<struct pollfd> 	_pollFds;
 		std::map<int, Client>		_clients;
 
@@ -33,7 +34,7 @@ class Server
 		void updatePollEvents();
 
 	public:
-		Server(int port);
+		Server(int port, std::string password);
 		~Server();
 
 		void run();

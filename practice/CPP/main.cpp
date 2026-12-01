@@ -3,38 +3,54 @@
 #include <iostream>
 #include <sstream>
 #include <exception>
+#include <stdexcept>
+#include <string>
 #include <signal.h>
+
+
+static int checkPort(const char *arg)
+{
+	int port;
+	std::stringstream ss(arg);
+	
+	ss >> port;
+
+	if (ss.fail() || !ss.eof())
+		throw std::invalid_argument("Invalid port format");
+	if (port < 1 || port > 65535)
+		throw std::out_of_range("Invalid port range");
+	return port;
+}
+
+static std::string checkPassword(const std::string &password)
+{
+	if (password.empty())
+		throw std::invalid_argument("Invalid password");
+	return password;
+}
+
+static void setSignal()
+{
+	if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
+		throw std::runtime_error("signal failed");
+}
 
 int main(int argc, char **argv)
 {
-	if (argc != 2)
+	// 引数チェック
+	if (argc != 3)
 	{
-		std::cerr << "Usage: ./mini_serv <port>"
+		std::cerr << "Usage: ./mini_serv <port> <password>"
 				  << std::endl;
-		return 1;
-	}
-
-	std::stringstream iss(argv[1]);
-	int port;
-	char extra;
-	if (!(iss >> port)
-		|| (iss >> extra)
-		|| port < 1
-		|| port > 65535)
-	{
-		std::cerr << "Invalid port" << std::endl;
-		return 1;
-	}
-
-	if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
-	{
-		std::cerr << "signal failed" << std::endl;
 		return 1;
 	}
 
 	try
 	{
-		Server server(port);
+		int port = checkPort(argv[1]);
+		std::string password = checkPassword(argv[2]);
+		setSignal();
+		Server server(port, password);
 		server.run();
 	}
 	catch(const std::exception& e)

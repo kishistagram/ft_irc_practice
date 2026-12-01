@@ -15,8 +15,7 @@
 // 1. Constructor / Destructor
 // ============================================================
 
-Server::Server(int port)
-    : _listenFd(-1), _nextId(0)
+Server::Server(int port) : _listenFd(-1), _nextId(0)
 {
     try
     {
@@ -74,7 +73,6 @@ void Server::initSocket(int port)
 
     // 4. Initialize address
     struct sockaddr_in addr;
-
     std::memset(&addr, 0, sizeof(addr));
 
     addr.sin_family = AF_INET;
@@ -109,6 +107,15 @@ void Server::initSocket(int port)
 // ============================================================
 // 3. Event Loop
 // ============================================================
+
+
+/*　　　　意味　				 対応する処理	
+POLLIN 読み取り可能				recv(), accept()
+POLLOUT 書き込み可能 			send()
+POLLERR エラーが発生した		エラー処理
+POLLHUP ハングアップが発生した   切断処理
+POLLNVAL 無効なfd				エラー処理
+*/
 
 void Server::run()
 {
