@@ -19,6 +19,7 @@ static int checkPort(const char *arg)
 		throw std::invalid_argument("Invalid port format");
 	if (port < 1 || port > 65535)
 		throw std::out_of_range("Invalid port range");
+		
 	return port;
 }
 
@@ -26,6 +27,7 @@ static std::string checkPassword(const std::string &password)
 {
 	if (password.empty())
 		throw std::invalid_argument("Invalid password");
+
 	return password;
 }
 

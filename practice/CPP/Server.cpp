@@ -11,11 +11,19 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 
+// for debuggin
+#include <bitset>
+
 // ============================================================
 // 1. Constructor / Destructor
 // ============================================================
 
-Server::Server(int port) : _listenFd(-1), _nextId(0)
+
+// errorの場合デストラクタが走らないのでここで_listenfdのcloseをする必要あり
+Server::Server(int port, std::string password) :
+		_listenFd(-1),
+		_nextId(0),
+		_password(password)
 {
     try
     {
@@ -45,33 +53,79 @@ Server::~Server()
 // 2. Socket Initialization
 // ============================================================
 
-void Server::setNonBlocking(int fd)
-{
-    if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
-        throw std::runtime_error("fcntl failed");
-}
-
-void Server::initSocket(int port)
-{
-    // 1. Create socket
-    _listenFd = socket(AF_INET, SOCK_STREAM, 0);
+void Server::createSocket()
+{    
+	_listenFd = socket(AF_INET, SOCK_STREAM, 0);
 
     if (_listenFd == -1)
         throw std::runtime_error("socket failed");
+}
 
-    // 2. Set non-blocking mode
-    setNonBlocking(_listenFd);
+// void Server::setNonBlocking(int fd)
+// {
+//     if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
+//         throw std::runtime_error("fcntl failed");
+// }
+// これだと既存の設定されているフラグが解除される。ircでは副作用はないが。
 
-    // 3. Allow address reuse
-    int opt = 1;
+/*
+ * fcntl()　ファイルディスクリプタを通じて、カーネルが管理しているファイルの動作設定などを取得、変更する
+ * Read-Modify-Write pattern
+ *
+ * 既存のファイルステータスフラグを保持したまま、
+ * O_NONBLOCKを有効にする。
+ *
+ * ハードウェアのレジスタ操作など、
+ * 低レイヤプログラミングでも頻繁に用いられる。
+ */
+
+void Server::setNonBlocking(int fd)
+{
+	// Read カーネルが保持している現在のfile status flagを取得
+	int flags = fcntl(fd, F_GETFL);
+
+	if (flags == -1)
+		throw std::runtime_error("fcntl F_GETFL failed");
+
+	std::cout << "[Before] " << flags
+			  << " : " << std::bitset<16>(flags)
+			  << std::endl;
+
+	// modify ユーザ空間でフラグを変更する
+	flags = flags | O_NONBLOCK;
+	// flags |= O_NONBLOCKと書いてもよい
+
+	std::cout << "[Modify] " << flags
+			  << " : " << std::bitset<16>(flags)
+			  << std::endl;
+
+	// write 変更後のフラグをカーネルに書き戻す
+	if (fcntl(fd, F_SETFL, flags) == -1)
+		throw std::runtime_error("fcntl F_SETFL failed");
+	
+	// verify
+	int actual = fcntl(fd, F_GETFL);
+	if (actual == -1)
+		throw std::runtime_error("fcntl F_GETFL failed");
+
+	std::cout << "[After] " << actual
+			  << " : " << std::bitset<16>(actual)
+			  << std::endl;
+}
+
+void Server::setReuseAddr()
+{
+	int opt = 1;
 
     if (setsockopt(_listenFd, SOL_SOCKET,
                    SO_REUSEADDR, &opt, sizeof(opt)) == -1)
     {
         throw std::runtime_error("setsockopt failed");
     }
+}
 
-    // 4. Initialize address
+void Server::bindSocket(int port)
+{
     struct sockaddr_in addr;
     std::memset(&addr, 0, sizeof(addr));
 
@@ -79,26 +133,48 @@ void Server::initSocket(int port)
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons(port);
 
-    // 5. Bind socket
-    if (bind(_listenFd,
-             reinterpret_cast<struct sockaddr *>(&addr),
-             sizeof(addr)) == -1)
+	if (bind(_listenFd,
+        reinterpret_cast<struct sockaddr *>(&addr),
+        sizeof(addr)) == -1)
     {
         throw std::runtime_error("bind failed");
     }
+}
 
-    // 6. Listen
-    if (listen(_listenFd, SOMAXCONN) == -1)
+void Server::listenSocket()
+{
+	if (listen(_listenFd, SOMAXCONN) == -1)
         throw std::runtime_error("listen failed");
 
-    // 7. Register listening socket in poll
-    struct pollfd pfd;
-
-    pfd.fd = _listenFd;
+}
+/*
+* これからpoll()で監視したいファイルディスクリプタを
+* 監視対象リストに追加する
+*/
+void Server::registerPollfd(int fd)
+{
+	struct pollfd pfd;
+    pfd.fd = fd;
     pfd.events = POLLIN;
     pfd.revents = 0;
 
     _pollFds.push_back(pfd);
+}
+
+void Server::initSocket(int port)
+{
+    // 1. Create socket
+	createSocket();
+    // 2. Set non-blocking mode
+    setNonBlocking(_listenFd);
+    // 3. Allow address reuse
+	setReuseAddr();
+    // 5. Bind socket
+	bindSocket(port);
+    // 6. Listen
+	listenSocket();
+    // 7. Register listening socket in poll
+	registerPollfd(_listenFd);
 
     std::cout << "Listening on port "
               << port << std::endl;

@@ -20,8 +20,20 @@ class Server
 		Server(const Server &other);
 		Server &operator=(const Server &other);
 
+
+		// Socket 初期化
 		void initSocket(int port);
+
+		// Socket初期化のヘルパ関数
+		void createSocket();
+		void setReuseAddr();
+		void bindSocket(int port);
+		void listenSocket();
+
+		// common socket operations 
 		void setNonBlocking(int fd);
+		// Poll management
+		void registerPollfd(int fd);
 
 		void acceptClient();
 		void receiveData(int fd);
