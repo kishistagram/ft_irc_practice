@@ -191,95 +191,127 @@ POLLOUT 書き込み可能 			send()
 POLLERR エラーが発生した		エラー処理
 POLLHUP ハングアップが発生した   切断処理
 POLLNVAL 無効なfd				エラー処理
+
+定数	10進数	2進数
+POLLIN	1	00000001
+POLLPRI	2	00000010
+POLLOUT	4	00000100
+POLLERR	8	00001000
+POLLHUP	16	00010000
+POLLNVAL	32	00100000
 */
+
+void Server::waitForEvents()
+{
+	int ready = poll(
+		&_pollFds[0],
+		_pollFds.size(),
+		-1
+	);
+
+	if (ready == -1)
+		throw std::runtime_error("poll failed");
+}
+
+void Server::handleListenEvents(short revents)
+{
+	if (revents & (POLLERR | POLLHUP | POLLNVAL))
+		throw std::runtime_error("listen socket failed");
+
+	if (revents & POLLIN)
+		acceptClient();
+}
+
+void Server::handleClientEvent(int fd, short revents)
+{
+	if (revents & (POLLERR | POLLNVAL))
+	{
+		removeClient(fd);
+		return ;
+	}
+
+	// Receive
+	if (revents & POLLIN)
+		receiveData(fd);
+	else if (revents & POLLHUP)
+		removeClient(fd);
+
+	// Check whether the client still exists
+	if (_clients.find(fd) == _clients.end())
+		return ;
+
+	// Send
+	if (revents & POLLOUT)
+		sendData(fd);
+
+}
+
+static void debugPollEvent(int fd, short revents)
+{
+	if (revents == 0)
+		return ;
+
+	if (revents != 0)
+	{
+		std::cout << "[poll] fd: " << fd;
+
+		if (revents & POLLIN)
+			std::cout << " | POLLIN";
+
+		if (revents & POLLOUT)
+			std::cout << " | POLLOUT";
+
+		if (revents & POLLHUP)
+			std::cout << " | POLLHUP";
+
+		if (revents & POLLERR)
+			std::cout << " | POLLERR";
+
+		if (revents & POLLNVAL)
+			std::cout << " | POLLNVAL";
+
+		std::cout << std::endl;
+	}
+
+}
+
+void Server::processPollEvents()
+{
+	std::size_t i = 0;
+
+	while (i < _pollFds.size())
+	{
+		int fd = _pollFds[i].fd;
+		short revents = _pollFds[i].revents;
+
+		// DEBUG START
+		debugPollEvent(fd, revents);
+
+		// Listening socket
+		if (fd == _listenFd)
+		{
+			handleListenEvents(revents);
+		}
+		// Connected client socket
+		else
+		{
+			handleClientEvent(fd, revents);
+			// Check whether the client still exists
+			if (_clients.find(fd) == _clients.end())
+				continue;
+		}
+		++i;
+	}
+}
 
 void Server::run()
 {
-    while (true)
-    {
-        updatePollEvents();
-
-        int ready = poll(
-            &_pollFds[0],
-            _pollFds.size(),
-            -1
-        );
-
-        if (ready == -1)
-            throw std::runtime_error("poll failed");
-
-        std::size_t i = 0;
-
-        while (i < _pollFds.size())
-        {
-            int fd = _pollFds[i].fd;
-            short revents = _pollFds[i].revents;
-
-			// DEBUG START
-			if (revents != 0)
-			{
-				std::cout << "[poll] fd: " << fd;
-
-				if (revents & POLLIN)
-					std::cout << " | POLLIN";
-
-				if (revents & POLLOUT)
-					std::cout << " | POLLOUT";
-
-				if (revents & POLLHUP)
-					std::cout << " | POLLHUP";
-
-				if (revents & POLLERR)
-					std::cout << " | POLLERR";
-
-				if (revents & POLLNVAL)
-					std::cout << " | POLLNVAL";
-
-				std::cout << std::endl;
-			}
-			// DEBUG END
-
-            // Listening socket
-            if (fd == _listenFd)
-            {
-                if (revents & (POLLERR | POLLHUP | POLLNVAL))
-                    throw std::runtime_error("listen socket failed");
-
-                if (revents & POLLIN)
-                    acceptClient();
-            }
-
-            // Connected client socket
-            else
-            {
-                if (revents & (POLLERR | POLLNVAL))
-                {
-                    removeClient(fd);
-                    continue;
-                }
-
-                // Receive
-                if (revents & POLLIN)
-                    receiveData(fd);
-                else if (revents & POLLHUP)
-                    removeClient(fd);
-
-                // Check whether the client still exists
-                if (_clients.find(fd) == _clients.end())
-                    continue;
-
-                // Send
-                if (revents & POLLOUT)
-                    sendData(fd);
-
-                // Check whether the client still exists
-                if (_clients.find(fd) == _clients.end())
-                    continue;
-            }
-
-            ++i;
-        }
-    }
+	while (true)
+	{
+		updatePollEvents();
+		waitForEvents();
+		processPollEvents();
+	}
 }
 
 void Server::updatePollEvents()

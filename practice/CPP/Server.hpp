@@ -35,6 +35,16 @@ class Server
 		// Poll management
 		void registerPollfd(int fd);
 
+		// Event loop helpers
+		void updatePollEvents();
+		void waitForEvents();
+		void processPollEvents();
+
+		// Event handlers
+		void handleListenEvents(short revents);
+		void handleClientEvent(int fd, short revents);
+
+
 		void acceptClient();
 		void receiveData(int fd);
 		void sendData(int fd);
@@ -43,7 +53,7 @@ class Server
 		void processMessages(int fd);
 		void broadcast(int authorFd, const std::string &message);
 
-		void updatePollEvents();
+
 
 	public:
 		Server(int port, std::string password);
