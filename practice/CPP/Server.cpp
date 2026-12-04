@@ -507,10 +507,12 @@ void Server::acceptClient()
 // 5. Receive Data
 // ============================================================
 
+// サーバがクライアントから送られてきたデータを受信する
 void Server::receiveData(int fd)
 {
     char buffer[4096];
 
+	// クライアントから届いたデータを取得
     ssize_t bytes = recv(
         fd,
         buffer,
@@ -524,12 +526,15 @@ void Server::receiveData(int fd)
         return;
     }
 
-    Client &client = _clients.find(fd)->second;
 
-    // Append received bytes
+	// fdに対応するClientを取得
+	// mapないのClientが持つバッファを更新するため参照を使う
+    Client &client = _clients.find(fd)->second;
+	
+	// サーバ内にある、そのクライアント専用の領域に蓄積する
     client.getRecvBuffer().append(buffer, bytes);
 
-    // Extract complete messages
+    // 完全なメッセージを抽出して処理する
     processMessages(fd);
 }
 
@@ -581,7 +586,7 @@ void Server::broadcast(
         it->second.getSendBuffer().append(message);
     }
 }
-
+// int fdは送る先のfd
 void Server::sendData(int fd)
 {
     Client &client = _clients.find(fd)->second;
