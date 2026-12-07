@@ -340,7 +340,7 @@ void Server::handleClientEvent(int fd, short revents)
 
 }
 
-static void debugPollEvent(int fd, short revents)
+void Server::debugPollEvent(int fd, short revents)
 {
 	if (revents == 0)
 		return ;
@@ -381,7 +381,9 @@ void Server::processRevents()
 		short revents = _pollFds[i].revents;
 
 		// DEBUG START
+		#ifdef DEBUG
 		debugPollEvent(fd, revents);
+		#endif
 
 		// Listening socket
 		if (fd == _listenFd)
@@ -422,7 +424,7 @@ void Server::run()
 // ============================================================
 
 
-static void debugSocketBuffer(int fd)
+void Server::debugSocketBuffer(int fd)
 {
 	int sndbuf = 0;
 	int rcvbuf = 0;
@@ -479,7 +481,9 @@ void Server::acceptClient()
 		return;
 	
 	// DEBUG: Kernel socket buffer
+	#ifdef DEBUG
 	debugSocketBuffer(fd);
+	#endif
 
     try
     {
