@@ -55,7 +55,7 @@ class Server
 		void sendData(int fd);
 		
 		void removeClient(int fd);
-		void unregisterPollfd(int fd)
+		void unregisterPollfd(int fd);
 
 
 		void processMessages(int fd);
