@@ -57,6 +57,7 @@ class Server
 		void receiveData(int fd);
 		void sendData(int fd);
 		
+		// Clientの削除系関数
 		void removeClient(int fd);
 		void unregisterPollfd(int fd);
 
@@ -64,6 +65,10 @@ class Server
 		void processMessages(int fd);
 		void broadcast(int authorFd, const std::string &message);
 
+
+		// DEBUG
+		static void debugPollEvent(int fd, short revents);
+		static void debugSocketBuffer(int fd);
 
 		// ========================================
 		// IRC Protocol (ServerIRC.cpp)

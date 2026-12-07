@@ -1,7 +1,7 @@
 NAME = ircserv
 
 CXX = c++
-CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -DDEBUG
+CXXFLAGS = -Wall -Wextra -Werror -std=c++98
 
 SRCS = 	main.cpp \
 		Server.cpp \
@@ -27,4 +27,8 @@ fclean: clean
 
 re: fclean all
 
-.PHONY: all clean fclean re
+debug:
+	$(MAKE) fclean
+	$(MAKE) all CXXFLAGS="$(CXXFLAGS) -DDEBUG -g3"
+
+.PHONY: all clean fclean re debug
