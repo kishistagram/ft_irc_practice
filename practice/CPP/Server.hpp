@@ -36,16 +36,21 @@ class Server
 		void registerPollfd(int fd);
 
 		// Event loop helpers
-		void updatePollEvents();
-		void waitForEvents();
-		void processPollEvents();
+		void setPollEvents();
+		void executePollAndSetRevents();
+		void processRevents();
 
 		// Event handlers
 		void handleListenEvents(short revents);
 		void handleClientEvent(int fd, short revents);
 
 
+		// 新規Clientの受付処理
 		void acceptClient();
+		int acceptConnection();
+		void registerClient(int fd);
+
+
 		void receiveData(int fd);
 		void sendData(int fd);
 		void removeClient(int fd);

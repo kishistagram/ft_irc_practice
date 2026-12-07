@@ -1,4 +1,4 @@
-NAME = mini_serv_cpp
+NAME = ircserv
 
 CXX = c++
 CXXFLAGS = -Wall -Wextra -Werror -std=c++98

@@ -242,7 +242,7 @@ POLLNVAL	32	00100000
 3. Client socketで未送信データがあればPOLLOUTを追加
 */
 
-void Server::updatePollEvents()
+void Server::setPollEvents()
 {
     for (std::size_t i = 0; i < _pollFds.size(); ++i)
     {
@@ -269,7 +269,7 @@ void Server::updatePollEvents()
 
 			if (!isEmpty)
 			{
-				_pollFds[i].events != POLLOUT;
+				_pollFds[i].events |= POLLOUT;
 			}
 		}
 
@@ -292,7 +292,7 @@ fds[i].eventsを参照
 fds[i].reventsに結果を書き込む
 
 */
-void Server::waitForEvents()
+void Server::executePollAndSetRevents()
 {
 	int ready = poll(
 		&_pollFds[0],
@@ -369,7 +369,7 @@ static void debugPollEvent(int fd, short revents)
 }
 
 // 監視結果を読み取り、各ソケットにたいして　必要な処理を振り分ける
-void Server::processPollEvents()
+void Server::processRevents()
 {
 	std::size_t i = 0;
 
@@ -404,13 +404,12 @@ void Server::run()
 {
 	while (g_running)
 	{
-		updatePollEvents();
-		waitForEvents();
+		setPollEvents();
+		executePollAndSetRevents();
 
 		if (!g_running)
 			break;
-
-		processPollEvents();
+		processRevents();
 	}
 }
 
@@ -448,17 +447,32 @@ static void debugSocketBuffer(int fd)
 	std::cout << " SO_SNDBUF: " << sndbuf << " bytes" << std::endl;
 	std::cout << " SO_RCVBUF: " << rcvbuf << " bytes" << std::endl;
 }
-void Server::acceptClient()
-{
-    struct sockaddr_in addr;
-    socklen_t len = sizeof(addr);
 
+int Server::acceptConnection()
+{
+	struct sockaddr_in addr;
+	socklen_t len = sizeof(addr);
     int fd = accept(
         _listenFd,
         reinterpret_cast<struct sockaddr *>(&addr),
-        &len
-    );
-	
+        &len);
+	return (fd);
+}
+
+void Server::registerClient(int fd)
+{
+	Client client(fd, _nextId);
+
+	std::pair<int, Client> entry(fd, client);
+
+	_clients.insert(entry);
+
+	++_nextId;
+}
+
+void Server::acceptClient()
+{	
+	int fd = acceptConnection();
 	if (fd == -1)
 		return;
 	
@@ -469,20 +483,10 @@ void Server::acceptClient()
     {
         // 1. Set non-blocking mode
         setNonBlocking(fd);
-
-        // 2. Register client
-        _clients.insert(
-            std::make_pair(fd, Client(fd, _nextId))
-        );
-
+		// 2. 新しいクライアントの登録
+		registerClient(fd);
         // 3. Register client socket in poll
-        struct pollfd pfd;
-
-        pfd.fd = fd;
-        pfd.events = POLLIN;
-        pfd.revents = 0;
-
-        _pollFds.push_back(pfd);
+		registerPollfd(fd);
     }
     catch (...)
     {
@@ -491,14 +495,13 @@ void Server::acceptClient()
         throw;
     }
 
-    // 4. Notify other clients
+
+	// 4. Notify other clients
     std::ostringstream oss;
 
     oss << "server: client "
         << _nextId
         << " just arrived\n";
-
-    ++_nextId;
 
     broadcast(fd, oss.str());
 }
@@ -526,13 +529,15 @@ void Server::receiveData(int fd)
         return;
     }
 
+	// fdからmapの要素を探す
+	std::map<int, Client>::iterator it;
+	it = _clients.find(fd);
 
-	// fdに対応するClientを取得
-	// mapないのClientが持つバッファを更新するため参照を使う
-    Client &client = _clients.find(fd)->second;
-	
-	// サーバ内にある、そのクライアント専用の領域に蓄積する
-    client.getRecvBuffer().append(buffer, bytes);
+	// map内部のClientオブジェクトへの参照を取得する
+	Client &client = it->second;
+
+	// Client内部の受信バッファへ、受信したデータを追加する
+	client.getRecvBuffer().append(buffer, bytes);
 
     // 完全なメッセージを抽出して処理する
     processMessages(fd);
