@@ -1,12 +1,13 @@
 NAME = ircserv
 
 CXX = c++
-CXXFLAGS = -Wall -Wextra -Werror -std=c++98
+CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -DDEBUG
 
 SRCS = 	main.cpp \
 		Server.cpp \
 		Client.cpp \
-		Message.cpp
+		Message.cpp \
+		ServerIRC.cpp
 		
 OBJS = $(SRCS:.cpp=.o)
 

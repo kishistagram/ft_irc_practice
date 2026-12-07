@@ -1,5 +1,3 @@
-
-
 #include "Server.hpp"
 #include "Message.hpp"
 
@@ -11,6 +9,9 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+
+// IRC protocol
+#include <cctype>
 
 // for debuggin
 #include <bitset>
@@ -545,30 +546,6 @@ void Server::receiveData(int fd)
     processMessages(fd);
 }
 
-static void debugMessage(const Message &msg)
-{
-	std::cout << "========== Message ==========" << std::endl;
-
-	std::cout << "Prefix: "
-				<< msg.get_prefix() << std::endl;
-
-	std::cout << "Command: "
-				<< msg.get_command() << std::endl;
-
-	const std::vector<std::string> &params = msg.get_params();
-
-	for (std::size_t i = 0; i < params.size(); ++i)
-	{
-		std::cout << "Params[" << i << "]: ";
-
-		if (msg.get_command() == "PASS")
-			std::cout << "********";
-		else
-			std::cout << params[i];
-
-		std::cout << std::endl;
-	}
-}
 
 void Server::processMessages(int fd)
 {
@@ -591,10 +568,12 @@ void Server::processMessages(int fd)
 		Message msg(message);
 
 		// DEBUG
+		#ifdef DEBUG
 		debugMessage(msg);
+		#endif
 
-		// to be added !
-		// handleCommand()
+		// IRC PROTOCOL
+		handleCommand(fd, msg);
 	}
     //     // Add client ID
     //     std::ostringstream oss;
