@@ -1,6 +1,7 @@
 
 
 #include "Server.hpp"
+#include "Message.hpp"
 
 #include <iostream>
 #include <sstream>
@@ -544,6 +545,31 @@ void Server::receiveData(int fd)
     processMessages(fd);
 }
 
+static void debugMessage(const Message &msg)
+{
+	std::cout << "========== Message ==========" << std::endl;
+
+	std::cout << "Prefix: "
+				<< msg.get_prefix() << std::endl;
+
+	std::cout << "Command: "
+				<< msg.get_command() << std::endl;
+
+	const std::vector<std::string> &params = msg.get_params();
+
+	for (std::size_t i = 0; i < params.size(); ++i)
+	{
+		std::cout << "Params[" << i << "]: ";
+
+		if (msg.get_command() == "PASS")
+			std::cout << "********";
+		else
+			std::cout << params[i];
+
+		std::cout << std::endl;
+	}
+}
+
 void Server::processMessages(int fd)
 {
     Client &client = _clients.find(fd)->second;
@@ -560,17 +586,55 @@ void Server::processMessages(int fd)
         // Remove extracted message
         buffer.erase(0, pos + 1);
 
-        // Add client ID
-        std::ostringstream oss;
-        oss << "client "
-            << client.getId()
-            << ": "
-            << message;
+		// !ADDED 
+		// Parse IRC message
+		Message msg(message);
 
-        // Queue message for other clients
-        broadcast(fd, oss.str());
-    }
+		// DEBUG
+		debugMessage(msg);
+
+		// to be added !
+		// handleCommand()
+	}
+    //     // Add client ID
+    //     std::ostringstream oss;
+    //     oss << "client "
+    //         << client.getId()
+    //         << ": "
+    //         << message;
+
+    //     // Queue message for other clients
+    //     broadcast(fd, oss.str());
+    // }
 }
+
+// void Server::processMessages(int fd)
+// {
+//     Client &client = _clients.find(fd)->second;
+
+//     std::string &buffer = client.getRecvBuffer();
+
+//     std::size_t pos;
+
+//     while ((pos = buffer.find('\n')) != std::string::npos)
+//     {
+//         // Extract one complete message
+//         std::string message = buffer.substr(0, pos + 1);
+
+//         // Remove extracted message
+//         buffer.erase(0, pos + 1);
+
+//         // Add client ID
+//         std::ostringstream oss;
+//         oss << "client "
+//             << client.getId()
+//             << ": "
+//             << message;
+
+//         // Queue message for other clients
+//         broadcast(fd, oss.str());
+//     }
+// }
 
 // ============================================================
 // 6. Send Data
