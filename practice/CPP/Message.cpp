@@ -131,8 +131,13 @@ void Message::parse_params_(std::string& data)
     while(!data.empty())
 	{
         // 余分なスペースが連続していたら読み飛ばす
-        if(!data.empty() && data[0] == ' ')
-            data.erase(0, 1);
+		// BUG: 
+        // if(!data.empty() && data[0] == ' ')
+        //     data.erase(0, 1);
+
+		// while 変更したよ
+		while (!data.empty() && data[0] == ' ')
+			data.erase(0, 1);
         
         if (data.empty())
             break;
@@ -146,6 +151,7 @@ void Message::parse_params_(std::string& data)
 
         // 通常のパラメータ(空白で区切る)
         size_t pos_space = data.find(' ');
+		
         if(pos_space != std::string::npos)
 		{
             params_.push_back(data.substr(0, pos_space));
