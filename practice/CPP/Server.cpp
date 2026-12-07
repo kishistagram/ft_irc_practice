@@ -496,11 +496,12 @@ void Server::acceptClient()
     }
 
 
+	// あとでrefactoring...
 	// 4. Notify other clients
     std::ostringstream oss;
 
     oss << "server: client "
-        << _nextId
+        << _clients.find(fd)->second.getId()
         << " just arrived\n";
 
     broadcast(fd, oss.str());
@@ -561,7 +562,6 @@ void Server::processMessages(int fd)
 
         // Add client ID
         std::ostringstream oss;
-
         oss << "client "
             << client.getId()
             << ": "
@@ -576,6 +576,8 @@ void Server::processMessages(int fd)
 // 6. Send Data
 // ============================================================
 
+// 指定されたクライアントを覗く、全てのクライアントの送信バッファにメッセージを追加する機能
+// IRC protocolのとき要変更
 void Server::broadcast(
     int authorFd,
     const std::string &message)
@@ -622,6 +624,19 @@ void Server::sendData(int fd)
 // 7. Client Disconnection
 // ============================================================
 
+
+void Server::unregisterPollfd(int fd)
+{
+    for (std::size_t i = 0; i < _pollFds.size(); ++i)
+    {
+        if (_pollFds[i].fd == fd)
+        {
+            _pollFds.erase(_pollFds.begin() + i);
+            break;
+        }
+    }	
+}
+// 削除対象のClientのリソースの解放と削除
 void Server::removeClient(int fd)
 {
     std::map<int, Client>::iterator it;
@@ -630,24 +645,17 @@ void Server::removeClient(int fd)
 
     if (it == _clients.end())
         return;
-
+	
+		// 切断通知するときにidが必要
     int id = it->second.getId();
 
     // 1. Close socket
     close(fd);
-
     // 2. Remove client
     _clients.erase(it);
-
     // 3. Remove socket from poll
-    for (std::size_t i = 0; i < _pollFds.size(); ++i)
-    {
-        if (_pollFds[i].fd == fd)
-        {
-            _pollFds.erase(_pollFds.begin() + i);
-            break;
-        }
-    }
+	unregisterPollfd(fd);
+
 
     // 4. Notify other clients
     std::ostringstream oss;
