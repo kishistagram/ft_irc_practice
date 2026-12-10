@@ -3,12 +3,17 @@ NAME = ircserv
 CXX = c++
 CXXFLAGS = -Wall -Wextra -Werror -std=c++98
 
-SRCS = 	main.cpp \
-		Server.cpp \
-		Client.cpp \
-		Message.cpp \
-		ServerIRC.cpp
-		
+SRCS = main.cpp \
+	Server.cpp \
+	Client.cpp \
+	Message.cpp \
+	Commands/PASS.cpp \
+	Commands/NICK.cpp \
+	Commands/USER.cpp \
+	Commands/PING.cpp \
+	Commands/registration.cpp \
+	Commands/reply.cpp
+
 OBJS = $(SRCS:.cpp=.o)
 
 all: $(NAME)
@@ -16,8 +21,8 @@ all: $(NAME)
 $(NAME): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
 
-%.o: %.cpp Server.hpp Client.hpp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+%.o: %.cpp Server.hpp Client.hpp Message.hpp
+	$(CXX) $(CPPFLAGS) -I. $(CXXFLAGS) -c $< -o $@
 
 clean:
 	rm -f $(OBJS)
