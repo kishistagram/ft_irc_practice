@@ -1,4 +1,5 @@
 #include "Server.hpp"
+// #include "Client.hpp"
 #include "Message.hpp"
 
 #include <iostream>
@@ -8,10 +9,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/socket.h>
-#include <netinet/in.h>
-
-// IRC protocol
-#include <cctype>
+#include <netinet/in.h> // sockaddr_in, INADDR_ANY, uint16_t, htons(), htol()
+#include <arpa/inet.h> // htons()
 
 // for debuggin
 #include <bitset>
@@ -52,7 +51,8 @@ extern volatile sig_atomic_t g_running;
 
 
 // errorの場合デストラクタが走らないのでここで_listenfdのcloseをする必要あり
-Server::Server(int port, std::string password) :
+
+Server::Server(uint16_t port, const std::string &password) :
 		_listenFd(-1),
 		_nextId(0),
 		_password(password)
@@ -93,11 +93,11 @@ void Server::createSocket()
         throw std::runtime_error("socket failed");
 }
 
-// void Server::setNonBlocking(int fd)
-// {
-//     if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
-//         throw std::runtime_error("fcntl failed");
-// }
+void Server::setNonBlocking(int fd)
+{
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
+        throw std::runtime_error("fcntl failed");
+}
 // これだと既存の設定されているフラグが解除される。ircでは副作用はないが。
 
 /*
@@ -114,41 +114,41 @@ void Server::createSocket()
 // I/O処理によってプログラムの実行が停止し続けることを防ぐ仕組み。
 
 
-void Server::setNonBlocking(int fd)
-{
-	// Read カーネルが保持している現在のfile status flagを取得
-	int flags = fcntl(fd, F_GETFL);
+// void Server::setNonBlocking(int fd)
+// {
+// 	// Read カーネルが保持している現在のfile status flagを取得
+// 	int flags = fcntl(fd, F_GETFL);
 
-	if (flags == -1)
-		throw std::runtime_error("fcntl F_GETFL failed");
+// 	if (flags == -1)
+// 		throw std::runtime_error("fcntl F_GETFL failed");
 
 
-	std::cout << BOLD_GREEN << "== SET NON-BLOCKING ==" << RESET << std::endl;
-	std::cout << "[Before] " << std::setw(5) << flags
-			  << " : " << std::bitset<16>(flags)
-			  << std::endl;
+// 	std::cout << BOLD_GREEN << "== SET NON-BLOCKING ==" << RESET << std::endl;
+// 	std::cout << "[Before] " << std::setw(5) << flags
+// 			  << " : " << std::bitset<16>(flags)
+// 			  << std::endl;
 
-	// modify ユーザ空間でフラグを変更する
-	flags = flags | O_NONBLOCK;
-	// flags |= O_NONBLOCKと書いてもよい
+// 	// modify ユーザ空間でフラグを変更する
+// 	flags = flags | O_NONBLOCK;
+// 	// flags |= O_NONBLOCKと書いてもよい
 
-	std::cout << "[Modify] " << std::setw(5) << flags
-			  << " : " << std::bitset<16>(flags)
-			  << std::endl;
+// 	std::cout << "[Modify] " << std::setw(5) << flags
+// 			  << " : " << std::bitset<16>(flags)
+// 			  << std::endl;
 
-	// write 変更後のフラグをカーネルに書き戻す
-	if (fcntl(fd, F_SETFL, flags) == -1)
-		throw std::runtime_error("fcntl F_SETFL failed");
+// 	// write 変更後のフラグをカーネルに書き戻す
+// 	if (fcntl(fd, F_SETFL, flags) == -1)
+// 		throw std::runtime_error("fcntl F_SETFL failed");
 	
-	// verify
-	int actual = fcntl(fd, F_GETFL);
-	if (actual == -1)
-		throw std::runtime_error("fcntl F_GETFL failed");
+// 	// verify
+// 	int actual = fcntl(fd, F_GETFL);
+// 	if (actual == -1)
+// 		throw std::runtime_error("fcntl F_GETFL failed");
 
-	std::cout << "[After]  " << std::setw(5) << actual
-			  << " : " << std::bitset<16>(actual)
-			  << std::endl;
-}
+// 	std::cout << "[After]  " << std::setw(5) << actual
+// 			  << " : " << std::bitset<16>(actual)
+// 			  << std::endl;
+// }
 
 void Server::setReuseAddr()
 {
@@ -161,13 +161,13 @@ void Server::setReuseAddr()
     }
 }
 
-void Server::bindSocket(int port)
+void Server::bindSocket(uint16_t port)
 {
     struct sockaddr_in addr;
     std::memset(&addr, 0, sizeof(addr));
 
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(port);
 
 	if (bind(_listenFd,
@@ -198,7 +198,7 @@ void Server::registerPollfd(int fd)
     _pollFds.push_back(pfd);
 }
 
-void Server::initSocket(int port)
+void Server::initSocket(uint16_t port)
 {
     // 1. Create socket
 	createSocket();
@@ -340,35 +340,35 @@ void Server::handleClientEvent(int fd, short revents)
 
 }
 
-void Server::debugPollEvent(int fd, short revents)
-{
-	if (revents == 0)
-		return ;
+// static void debugPollEvent(int fd, short revents)
+// {
+// 	if (revents == 0)
+// 		return ;
 
-	if (revents != 0)
-	{
-		std::cout << BOLD_GREEN << "=== POLLイベントの確認===" << RESET << std::endl;
-		std::cout << "[poll] fd: " << fd;
+// 	if (revents != 0)
+// 	{
+// 		std::cout << BOLD_GREEN << "=== POLLイベントの確認===" << RESET << std::endl;
+// 		std::cout << "[poll] fd: " << fd;
 
-		if (revents & POLLIN)
-			std::cout << " | POLLIN";
+// 		if (revents & POLLIN)
+// 			std::cout << " | POLLIN";
 
-		if (revents & POLLOUT)
-			std::cout << " | POLLOUT";
+// 		if (revents & POLLOUT)
+// 			std::cout << " | POLLOUT";
 
-		if (revents & POLLHUP)
-			std::cout << " | POLLHUP";
+// 		if (revents & POLLHUP)
+// 			std::cout << " | POLLHUP";
 
-		if (revents & POLLERR)
-			std::cout << " | POLLERR";
+// 		if (revents & POLLERR)
+// 			std::cout << " | POLLERR";
 
-		if (revents & POLLNVAL)
-			std::cout << " | POLLNVAL";
+// 		if (revents & POLLNVAL)
+// 			std::cout << " | POLLNVAL";
 
-		std::cout << std::endl;
-	}
+// 		std::cout << std::endl;
+// 	}
 
-}
+// }
 
 // 監視結果を読み取り、各ソケットにたいして　必要な処理を振り分ける
 void Server::processRevents()
@@ -381,9 +381,9 @@ void Server::processRevents()
 		short revents = _pollFds[i].revents;
 
 		// DEBUG START
-		#ifdef DEBUG
+        #ifdef DEBUG
 		debugPollEvent(fd, revents);
-		#endif
+        #endif
 
 		// Listening socket
 		if (fd == _listenFd)
@@ -424,7 +424,7 @@ void Server::run()
 // ============================================================
 
 
-void Server::debugSocketBuffer(int fd)
+static void debugSocketBuffer(int fd)
 {
 	int sndbuf = 0;
 	int rcvbuf = 0;
@@ -452,45 +452,64 @@ void Server::debugSocketBuffer(int fd)
 	std::cout << " SO_RCVBUF: " << rcvbuf << " bytes" << std::endl;
 }
 
-int Server::acceptConnection()
+// int Server::acceptConnection()
+// {
+// 	struct sockaddr_in addr;
+// 	socklen_t len = sizeof(addr);
+//     int fd = accept(
+//         _listenFd,
+//         reinterpret_cast<struct sockaddr *>(&addr),
+//         &len);
+// 	return (fd);
+// }
+
+// void Server::registerClient(int fd)
+// {
+// 	Client client(fd, _nextId);
+
+// 	std::pair<int, Client> entry(fd, client);
+
+// 	_clients.insert(entry);
+
+// 	++_nextId;
+// }
+
+void Server::registerClient(int fd, const struct sockaddr_in &addr)
 {
+     //IPアドレス文字列を作って Client に渡す
+    char ip[INET_ADDRSTRLEN];
+    const char* ip_str = inet_ntop(AF_INET, &addr.sin_addr, ip, sizeof(ip));
+    std::string hostname = (ip_str ? ip_str : "unknown");
+
+	Client client(fd, hostname);
+
+	std::pair<int, Client> entry(fd, client);
+
+	_clients.insert(entry);
+}
+
+void Server::acceptClient()
+{	
+
 	struct sockaddr_in addr;
 	socklen_t len = sizeof(addr);
     int fd = accept(
         _listenFd,
         reinterpret_cast<struct sockaddr *>(&addr),
         &len);
-	return (fd);
-}
-
-void Server::registerClient(int fd)
-{
-	Client client(fd, _nextId);
-
-	std::pair<int, Client> entry(fd, client);
-
-	_clients.insert(entry);
-
-	++_nextId;
-}
-
-void Server::acceptClient()
-{	
-	int fd = acceptConnection();
+	// int fd = acceptConnection();
 	if (fd == -1)
 		return;
 	
 	// DEBUG: Kernel socket buffer
-	#ifdef DEBUG
 	debugSocketBuffer(fd);
-	#endif
 
     try
     {
         // 1. Set non-blocking mode
         setNonBlocking(fd);
 		// 2. 新しいクライアントの登録
-		registerClient(fd);
+		registerClient(fd, addr);
         // 3. Register client socket in poll
 		registerPollfd(fd);
     }
@@ -504,13 +523,13 @@ void Server::acceptClient()
 
 	// あとでrefactoring...
 	// 4. Notify other clients
-    std::ostringstream oss;
+    // std::ostringstream oss;
 
-    oss << "server: client "
-        << _clients.find(fd)->second.getId()
-        << " just arrived\n";
+    // oss << "server: client "
+    //     << _clients.find(fd)->second.getId()
+    //     << " just arrived\n";
 
-    broadcast(fd, oss.str());
+    // broadcast(fd, oss.str());
 }
 
 // ============================================================
@@ -550,6 +569,36 @@ void Server::receiveData(int fd)
     processMessages(fd);
 }
 
+static void debugMessage(const Message &msg)
+{
+    // Normalize command
+    // const std::string command = normalizeCommand(msg.getCommand());
+
+	std::cout << "========== Message ==========" << std::endl;
+
+	std::cout << "Prefix: "
+				<< msg.getPrefix() << std::endl;
+
+	std::cout << "Command: "
+				<< msg.getCommand() << std::endl;
+
+	const std::vector<std::string> &params = msg.getParams();
+
+	for (std::size_t i = 0; i < params.size(); ++i)
+	{
+		std::cout << "Params[" << i << "]: ";
+
+		// if (command == "PASS")
+		// 	std::cout << "********";
+		// else
+		// 	std::cout << params[i];
+        std::cout << params[i];
+
+		std::cout << std::endl;
+	}
+}
+
+
 
 void Server::processMessages(int fd)
 {
@@ -567,57 +616,21 @@ void Server::processMessages(int fd)
         // Remove extracted message
         buffer.erase(0, pos + 1);
 
-		// !ADDED 
-		// Parse IRC message
-		Message msg(message);
+        Message msg(message);
 
-		// DEBUG
-		#ifdef DEBUG
 		debugMessage(msg);
-		#endif
-
-		// IRC PROTOCOL
 		handleCommand(fd, msg);
-	}
-    //     // Add client ID
-    //     std::ostringstream oss;
-    //     oss << "client "
-    //         << client.getId()
-    //         << ": "
-    //         << message;
+        // // Add client ID
+        // std::ostringstream oss;
+        // oss << "client "
+        //     << client.getId()
+        //     << ": "
+        //     << message;
 
-    //     // Queue message for other clients
-    //     broadcast(fd, oss.str());
-    // }
+        // // Queue message for other clients
+        // broadcast(fd, oss.str());
+    }
 }
-
-// void Server::processMessages(int fd)
-// {
-//     Client &client = _clients.find(fd)->second;
-
-//     std::string &buffer = client.getRecvBuffer();
-
-//     std::size_t pos;
-
-//     while ((pos = buffer.find('\n')) != std::string::npos)
-//     {
-//         // Extract one complete message
-//         std::string message = buffer.substr(0, pos + 1);
-
-//         // Remove extracted message
-//         buffer.erase(0, pos + 1);
-
-//         // Add client ID
-//         std::ostringstream oss;
-//         oss << "client "
-//             << client.getId()
-//             << ": "
-//             << message;
-
-//         // Queue message for other clients
-//         broadcast(fd, oss.str());
-//     }
-// }
 
 // ============================================================
 // 6. Send Data
@@ -625,21 +638,21 @@ void Server::processMessages(int fd)
 
 // 指定されたクライアントを覗く、全てのクライアントの送信バッファにメッセージを追加する機能
 // IRC protocolのとき要変更
-void Server::broadcast(
-    int authorFd,
-    const std::string &message)
-{
-    std::map<int, Client>::iterator it;
+// void Server::broadcast(
+//     int authorFd,
+//     const std::string &message)
+// {
+//     std::map<int, Client>::iterator it;
 
-    for (it = _clients.begin();
-         it != _clients.end(); ++it)
-    {
-        if (it->first == authorFd)
-            continue;
+//     for (it = _clients.begin();
+//          it != _clients.end(); ++it)
+//     {
+//         if (it->first == authorFd)
+//             continue;
 
-        it->second.getSendBuffer().append(message);
-    }
-}
+//         it->second.getSendBuffer().append(message);
+//     }
+// }
 // int fdは送る先のfd
 void Server::sendData(int fd)
 {
@@ -694,7 +707,7 @@ void Server::removeClient(int fd)
         return;
 	
 		// 切断通知するときにidが必要
-    int id = it->second.getId();
+    // int id = it->second.getId();
 
     // 1. Close socket
     close(fd);
@@ -704,12 +717,239 @@ void Server::removeClient(int fd)
 	unregisterPollfd(fd);
 
 
-    // 4. Notify other clients
-    std::ostringstream oss;
+    // // 4. Notify other clients
+    // std::ostringstream oss;
 
-    oss << "server: client "
-        << id
-        << " just left\n";
+    // oss << "server: client "
+    //     << id
+    //     << " just left\n";
 
-    broadcast(fd, oss.str());
+    // broadcast(fd, oss.str());
+}
+
+// // ============================================================
+// // registration
+// // ============================================================
+// //PASSを使うので、必ずNICKとUSERが必要。 → 3つ揃う必要がある。
+// //PASS  USER  NICKが揃ったかを確認する関数
+// //成功時に送信される文字列の例):ft_irc 001 haruka :Welcome to the Internet Relay Network haruka!haruka@127.0.0.1\r\n 
+
+// //IRC のメッセージ構造に当てはめると、RFC 1459 の 001 RPL_WELCOME の仕様
+// //*prefix： :ft_irc（このサーバーの名前）
+// //*command： 001（登録完了の数値応答）
+// //*params[0]： haruka（宛先のニックネーム）
+// //*trailing： :Welcome to the Internet Relay Network haruka!haruka@127.0.0.1（本文。末尾の haruka!haruka@127.0.0.1 を client.getPrefix() が自動生成）
+
+// void Server::try_register_(Client& client) {
+//     if(client.isRegistered()) //登録済みなら何もしない
+//         return;
+
+//     //PASS コマンドで正しいパスワードが認証済みか（authenticated_ == true）
+//     //NICK コマンドでニックネームが設定済みか（空文字でないか）
+//     //USER コマンドでユーザー名が設定済みか（空文字でないか）
+//     if(client.isAuthenticated() &&
+//         !client.getNickname().empty() &&
+//         !client.getUsername().empty())
+//     {
+//         //この瞬間から、handle_command_() にある未登録ブロック（451 エラー）を通過できるようになり、JOIN や PRIVMSG といった通常コマンドが使えるようになる
+//         client.setRegistered(true); //bool registered_;をtrueにする
+//         send_reply_(
+//             client.getFd(), //誰に送るか
+//             ":ft_irc 001 " + client.getNickname() + " :Welcome to the Internet Relay Network " + client.getPrefix()
+//         );
+//     }
+// }
+
+// void Server::send_reply_(int fd, const std::string& line){
+//     enqueue_send_(fd, line + "\r\n");
+// }
+
+
+// //パスワード認証
+// //フォーマット `PASS <password>`
+// //引数がなければError処理 → 464 ERR_PASSWDMISMATCH（パスワード不一致）
+// //① すでに登録済みか（462）→ ② 引数が足りているか（461）→ ③ Server が持つ password_ と一致するか（不一致なら 464）
+
+// void Server::handle_pass_(Client& client, const std::vector<std::string>& params) {
+//     if(client.isRegistered()){
+//         send_reply_(
+//             client.getFd(),
+//             ":ft_irc 462 " + client.getNickname() + " :You may not reregister" //ERR_ALREADYREGISTERED (462)
+//         );
+//         return;
+//     }
+
+//     if(params.empty()){
+//         send_reply_(
+//             client.getFd(),
+//             ":ft_irc 461 * PASS :Not enough parameters" //ERR_NEEDMOREPARAMS (461) 
+//         );
+//         return;
+//     }
+
+//     //登録前であれば、後から来た PASS の結果で前の結果を毎回上書きする
+//     if(params[0] == _password) {
+//         client.setAuthenticated(true); //passが合っているサインをつける→Clientクラスauthenticated_ = true
+//         try_register_(client);
+//     } else {
+//         client.setAuthenticated(false);  //passが間違っているサインをつける→Clientクラスauthenticated_ = false
+//         send_reply_(
+//             client.getFd(),
+//             ":ft_irc 464 * :Password incorrect"
+//         );
+//     }
+// }
+
+// //ニックネーム設定
+// //フォーマット `PASS <nickname>`
+// //? クラシックな仕様では最大9文字。
+// //主なエラー:
+// // ERR_NONICKNAMEGIVEN (431)
+// // ERR_ERRONEUSNICKNAME (432)
+// // ERR_NICKNAMEINUSE (433)
+// // ERR_NICKCOLLISION (436)
+// // * NICK は 登録完了後でもいつでも名前を変更できる コマンドなので、先頭で登録済みチェックをして弾いてはいけない。
+// void Server::handle_nick_(Client& client, const std::vector<std::string>& params){
+//     if(params.empty() || params[0].empty()){
+//         std::string target = client.getNickname().empty() ? "*" : client.getNickname();
+//         send_reply_(client.getFd(),
+//             ":ft_irc 431 " + target + " :No nickname given");
+//         return;
+//     }
+
+//     const std::string &new_nick = params[0];
+
+//     // 他のクライアントとニックネームが重複していないかチェック
+//     for (std::map<int, Client>::const_iterator it = _clients.begin(); it != _clients.end(); ++it){
+//         if(it->first != client.getFd() && it->second.getNickname() == new_nick){
+//             std::string target = client.getNickname().empty() ? "*" : client.getNickname();
+//             send_reply_(
+//                 client.getFd(),
+//                 ":ft_irc 433 " + target + " " + new_nick + " :Nickname is already in use"
+//             );
+//             return;
+//         }
+//     }
+
+//     client.setNickname(new_nick);
+//     try_register_(client);
+// }
+
+// //ユーザー情報設定
+// //USER <username> <hostname> <servername> :<realname> の4引数が必要なので、params.size() < 4 なら 461 を返す
+// void Server::handle_user_(Client& client, const std::vector<std::string>& params) {
+//     if (client.isRegistered()) {
+//         send_reply_(client.getFd(),
+//             ":ft_irc 462 " + client.getNickname() + " :You may not reregister");
+//         return;
+//     }
+
+//     if(params.size() < 4){
+//         std::string target = client.getNickname().empty() ? "*" : client.getNickname();
+//         send_reply_(
+//             client.getFd(),
+//             ":ft_irc 461 " + target + " USER :Not enough parameters"
+//         );
+//         return;
+//     }
+
+//     client.setUsername(params[0]);
+//     client.setRealname(params[3]);
+//     try_register_(client);
+// }
+
+// void Server::handle_ping_(Client& client, const std::vector<std::string>& params) {
+//     if (params.empty() || params[0].empty()) {
+//         send_reply_(client.getFd(),
+//             ":ft_irc 409 " + client.getNickname() + " :No origin specified");
+//         return;
+//     }
+
+//     send_reply_(client.getFd(), ":ft_irc PONG ft_irc :" + params[0]);
+// }
+
+// ============================================================
+// 8. Handle Command
+// ============================================================
+void Server::handleCommand(int fd, const Message& msg) {
+    // ① 送信元の Client を名簿から安全に探す
+    std::map<int, Client>::iterator it = _clients.find(fd);
+    if (it == _clients.end())
+        return;
+
+    // 各コマンドの関数の第1引数に渡すので後で復元
+    // Client& client = it->second;
+
+    // ② コマンド名と引数を取り出す
+    std::string cmd = msg.getCommand();
+    const std::vector<std::string>& params = msg.getParams();
+
+    // ③ コマンドが空なら無視
+    // スペースだけの行（例: "   \r\n"）はコマンドが空になるため無視
+    if (cmd.empty())
+        return;
+
+    // ④ コマンド名を大文字に統一する
+    for (size_t i = 0; i < cmd.size(); ++i)
+        cmd[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(cmd[i])));
+
+    //動作確認用ログ（パース結果を表示）
+    std::cout << "=============================\n";
+    std::cout << "fd: " << fd << "\n";
+    std::cout << "cmd: " << cmd << "\n";
+    for (size_t i = 0; i < params.size(); ++i)
+        std::cout << " param[" << i << "]: " << params[i] << "\n";
+    std::cout << "=============================\n\n";
+
+    // コマンドごとの振り分け
+    // if(cmd == "PASS") {
+    //     // handle_pass_(client, params);
+    // } else if (cmd == "NICK") {
+    //     // handle_nick_(client, params);
+    // } else if (cmd == "USER") {
+    //     // handle_user_(client, params);
+    // } else if (!client.isRegistered()) {
+    //     // 登録完了前に他コマンド（JOIN や PRIVMSG 等）が来たら 451 で弾く
+    //     std::string target = client.getNickname().empty() ? "*" : client.getNickname();
+    //     // send_reply_(fd, ":ft_irc 451 " + target + " :You have not registered");
+    // } else if (cmd == "PING") {
+    //     // handle_ping_(client, params);
+    // }
+    // else if (cmd == "PONG")
+    // {
+    //     // TODO: 仕様上 PONG への返信は不要（将来タイムアウト監視を入れる際にここで時刻更新）
+    //     // handle_pong_();
+    // // } else if (cmd == "JOIN") {
+    //     //TODO 登録完了後のコマンド（PING / JOIN / PRIVMSG 等をここに追加）
+    // } else
+    //     std::cout << "Unhandled command: " << cmd << std::endl;
+
+    if (cmd == "PASS")
+        std::cout << "Execute PASS" << std::endl;
+    else if (cmd == "NICK")
+        std::cout << "Execute NICK" << std::endl;
+    else if (cmd == "USER")
+        std::cout << "Execute USER" << std::endl;
+    else if (cmd == "PING")
+        std::cout << "Execute PING" << std::endl;
+    else if (cmd == "PONG")
+        std::cout << "Execute PONG" << std::endl;
+    else if (cmd == "JOIN")
+        std::cout << "Execute JOIN" << std::endl;
+    else if (cmd == "PRIVMSG")
+        std::cout << "Execute PRIVMSG" << std::endl;
+    else if (cmd == "PART")
+        std::cout << "Execute PART" << std::endl;
+    else if (cmd == "QUIT")
+        std::cout << "Execute QUIT" << std::endl;
+    else if (cmd == "KICK")
+        std::cout << "Execute KICK" << std::endl;
+    else if (cmd == "INVITE")
+        std::cout << "Execute INVITE" << std::endl;
+    else if (cmd == "TOPIC")
+        std::cout << "Execute TOPIC" << std::endl;
+    else if (cmd == "MODE")
+        std::cout << "Execute MODE" << std::endl;
+    else
+        std::cout << "Unknown command: " << cmd << std::endl;
 }
