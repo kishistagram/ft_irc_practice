@@ -59,42 +59,51 @@ bool Client::isRegistered() const {
 // ============================================================
 // 3. Setters
 // ============================================================
-void Client::setNickname(const std::string& nick) {
+void Client::setNickname(const std::string& nick) 
+{
     _nickname = nick;
 }
 
-void Client::setUsername(const std::string& user) {
+void Client::setUsername(const std::string& user)
+{
     _username = user;
 }
 
-void Client::setRealname(const std::string& real) {
+void Client::setRealname(const std::string& real)
+{
     _realname = real;
 }
 
-void Client::setAuthenticated(bool value) {
+void Client::setAuthenticated(bool value)
+{
     _authenticated = value;
 }
 
-void Client::setRegistered(bool value) {
+void Client::setRegistered(bool value)
+{
     _registered = value;
 }
 
 // ============================================================
 // 4. Buffers
 // ============================================================
-std::string& Client::getRecvBuffer() {
+std::string& Client::getRecvBuffer()
+{
     return _recvBuffer;
 }
 
-const std::string& Client::getRecvBuffer() const {
+const std::string& Client::getRecvBuffer() const
+{
     return _recvBuffer;
 }
 
-std::string& Client::getSendBuffer() {
+std::string& Client::getSendBuffer()
+{
     return _sendBuffer;
 }
 
-const std::string& Client::getSendBuffer() const {
+const std::string& Client::getSendBuffer() const
+{
     return _sendBuffer;
 }
 

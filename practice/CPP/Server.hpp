@@ -7,83 +7,125 @@
 #include <vector>
 #include <map>
 #include <string>
-#include <poll.h>
-#include <netinet/in.h> // sockaddr_in, INADDR_ANY, uint16_t, htons(), htol()
-
-#include <stdint.h> // uint16_t
+#include <poll.h>       // struct pollfd
+#include <netinet/in.h> // struct sockaddr_in
+#include <stdint.h>     // uint16_t
 
 class Server
 {
-	private:
-		int							_listenFd;
-		int							_nextId;
-		std::string					_password;
-		std::vector<struct pollfd> 	_pollFds;
-		std::map<int, Client>		_clients;
+private:
+    // ================================================================
+    // サーバ全体の状態
+    //
+    // _pollFds は poll() に渡す監視対象の一覧。
+    // _clients は接続済みクライアントの状態を fd で引くための一覧。
+    // 接続を追加・削除するときは、両方の一覧を整合させる。
+    // ================================================================
+    int                         _listenFd; // 新規接続を待つソケット
+    int                         _nextId;   // ID 採番用
+    std::string                 _password; // PASS で照合するサーバのパスワード
+    std::vector<struct pollfd>  _pollFds;
+    std::map<int, Client>       _clients;
 
-		Server(const Server &other);
-		Server &operator=(const Server &other);
+    // ソケットと接続状態を所有する Server のコピーを禁止する。
+    Server(const Server &other);
+    Server &operator=(const Server &other);
 
+    // ================================================================
+    // 1. 待受ソケットの準備
+    //
+    // socket → setsockopt → bind → listen の順に、
+    // 新規接続を受け付けられる状態までソケットを準備する。
+    // ================================================================
+    void initSocket(uint16_t port);  // 初期化手順全体を進める
+    void createSocket();            // socket() で待受用の fd を取得する
+    void setReuseAddr();            // SO_REUSEADDR を設定する
+    void bindSocket(uint16_t port); // 待受アドレスとポートを関連付ける
+    void listenSocket();            // 新規接続の待受を開始する
 
-		// Socket 初期化
-		void initSocket(uint16_t port);
+    // ソケットをノンブロッキングに設定する。
+    void setNonBlocking(int fd);
 
-		// Socket初期化のヘルパ関数
-		void createSocket();
-		void setReuseAddr();
-		void bindSocket(uint16_t port);
-		void listenSocket();
+    // ================================================================
+    // 2. poll() によるイベント監視
+    //
+    // events は「今回監視したいイベント」。
+    // revents は「実際に発生したイベント」。
+    // 監視条件を設定し、poll() の結果を fd ごとの処理に振り分ける。
+    // ================================================================
+    void registerPollfd(int fd);      // fd を監視一覧に追加する
+    void unregisterPollfd(int fd);    // fd を監視一覧から外す
+    void setPollEvents();            // 各 fd の events を設定する
+    void executePollAndSetRevents(); // poll() を実行してイベントを待つ
+    void processRevents();           // 各 fd の revents を見て処理を呼び分ける
 
-		// common socket operations 
-		void setNonBlocking(int fd);
-		// Poll management
-		void registerPollfd(int fd);
+    void handleListenEvents(short revents);         // 待受ソケットのイベントを処理する
+    void handleClientEvent(int fd, short revents);  // 接続済みソケットのイベントを処理する
 
-		// Event loop helpers
-		void setPollEvents();
-		void executePollAndSetRevents();
-		void processRevents();
+    // ================================================================
+    // 3. 接続の受付と終了
+    //
+    // TCP 接続を受け付けた段階で Client を作成する。
+    // IRC の登録完了は、そのあと PASS・NICK・USER の処理で判定する。
+    // ================================================================
+    void acceptClient();    // 新規接続の受付から監視対象への追加までを進める
+    int acceptConnection(); // accept() で接続済みソケットの fd を取得する
+    void registerClient(int fd, const struct sockaddr_in &addr); // Client を一覧に追加する
+    void removeClient(int fd); // 切断する接続の状態を片付ける
 
-		// Event handlers
-		void handleListenEvents(short revents);
-		void handleClientEvent(int fd, short revents);
+    // ================================================================
+    // 4. ソケットとのデータのやり取り
+    //
+    // 受信データは Client の受信バッファへ。
+    // 送信データは Client の送信バッファからソケットへ。
+    // TCP では、1回の recv() や send() が IRC の1行と対応するとは限らない。
+    // ================================================================
+    void receiveData(int fd); // 受信したバイト列を蓄積する
+    void sendData(int fd);    // 送信バッファを書き出し、未送信分を残す
 
+    // ================================================================
+    // 5. IRC メッセージの解析とコマンドの振り分け
+    //
+    // processMessages() が受信バッファから処理できる行を取り出す。
+    // handleCommand() はパース済みの Message を受け取り、
+    // 送信元の登録状態とコマンド名に応じてハンドラを呼ぶ。
+    // ================================================================
+    void processMessages(int fd);
+    void handleCommand(int fd, const Message& msg);
 
-		// 新規Clientの受付処理
-		void acceptClient();
-		int acceptConnection();
-		// void registerClient(int fd);
-		void registerClient(int fd, const struct sockaddr_in &addr);
+    // ================================================================
+    // 6. IRC のクライアント登録
+    //
+    // 各ハンドラは、担当する情報を検証して Client に保存する。
+    // 保存に成功したら try_register_() で登録条件を確認する。
+    // ================================================================
+    void handle_pass_(Client& client, const std::vector<std::string>& params);
+    void handle_nick_(Client& client, const std::vector<std::string>& params);
+    void handle_user_(Client& client, const std::vector<std::string>& params);
 
+    // パスワード照合・ニックネーム・ユーザー名がそろったら、
+    // 登録済みに切り替えて 001 を送信バッファに積む。
+    void try_register_(Client &client);
 
-		void receiveData(int fd);
-		void sendData(int fd);
-		
-		void removeClient(int fd);
-		void unregisterPollfd(int fd);
+    // クライアントからの PING に対する PONG を組み立てる。
+    void handle_ping_(Client &client, const std::vector<std::string> &params);
 
+    // ================================================================
+    // 7. 送信バッファへの登録
+    //
+    // IRC の応答ができた時点で、宛先 Client の送信バッファに積む。
+    // 実際のソケット書き込みは POLLOUT 時に sendData() が担当する。
+    // ================================================================
+    void send_reply_(int fd, const std::string& line); // 1行に CRLF を付けて積む
+    void broadcast(int authorFd, const std::string &message); // 複数の接続に配信する
 
-		void processMessages(int fd);
-		void broadcast(int authorFd, const std::string &message);
+public:
+    // 待受の準備を行い、Server が所有する資源を寿命に合わせて管理する。
+    Server(uint16_t port, const std::string &password);
+    ~Server();
 
-		// コマンド処理
-		void handleCommand(int fd, const Message& msg);
-		// void handle_pass_(Client& client, const std::vector<std::string>& params);
-		// void handle_nick_(Client& client, const std::vector<std::string>& params);
-		// void handle_user_(Client& client, const std::vector<std::string>& params);
-		// void try_register_(Client &client);
-		// void send_reply_(int fd, const std::string& line);
-
-		// // PING / PONG
-		// void handle_ping_(Client &client, const std::vector<std::string> &params);
-
-
-
-	public:
-		Server(uint16_t port, const std::string &password);
-		~Server();
-
-		void run();
+    // イベントループを実行する公開入口。
+    void run();
 };
 
 #endif

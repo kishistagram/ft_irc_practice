@@ -569,37 +569,6 @@ void Server::receiveData(int fd)
     processMessages(fd);
 }
 
-static void debugMessage(const Message &msg)
-{
-    // Normalize command
-    // const std::string command = normalizeCommand(msg.getCommand());
-
-	std::cout << "========== Message ==========" << std::endl;
-
-	std::cout << "Prefix: "
-				<< msg.getPrefix() << std::endl;
-
-	std::cout << "Command: "
-				<< msg.getCommand() << std::endl;
-
-	const std::vector<std::string> &params = msg.getParams();
-
-	for (std::size_t i = 0; i < params.size(); ++i)
-	{
-		std::cout << "Params[" << i << "]: ";
-
-		// if (command == "PASS")
-		// 	std::cout << "********";
-		// else
-		// 	std::cout << params[i];
-        std::cout << params[i];
-
-		std::cout << std::endl;
-	}
-}
-
-
-
 void Server::processMessages(int fd)
 {
     Client &client = _clients.find(fd)->second;
@@ -618,7 +587,6 @@ void Server::processMessages(int fd)
 
         Message msg(message);
 
-		debugMessage(msg);
 		handleCommand(fd, msg);
         // // Add client ID
         // std::ostringstream oss;
@@ -727,90 +695,80 @@ void Server::removeClient(int fd)
     // broadcast(fd, oss.str());
 }
 
-// // ============================================================
-// // registration
-// // ============================================================
-// //PASSを使うので、必ずNICKとUSERが必要。 → 3つ揃う必要がある。
-// //PASS  USER  NICKが揃ったかを確認する関数
-// //成功時に送信される文字列の例):ft_irc 001 haruka :Welcome to the Internet Relay Network haruka!haruka@127.0.0.1\r\n 
 
-// //IRC のメッセージ構造に当てはめると、RFC 1459 の 001 RPL_WELCOME の仕様
-// //*prefix： :ft_irc（このサーバーの名前）
-// //*command： 001（登録完了の数値応答）
-// //*params[0]： haruka（宛先のニックネーム）
-// //*trailing： :Welcome to the Internet Relay Network haruka!haruka@127.0.0.1（本文。末尾の haruka!haruka@127.0.0.1 を client.getPrefix() が自動生成）
+// /*
+//  *  認証系
+// */
+// static std::string nicknameKey(std::string nickname)
+// {
+//     const std::string upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ[]\\^";
+//     const std::string lower = "abcdefghijklmnopqrstuvwxyz{}|~";
+//     for (std::size_t i = 0; i < nickname.size(); ++i)
+//     {
+//         const std::size_t pos = upper.find(nickname[i]);
+//         if (pos != std::string::npos)
+//             nickname[i] = lower[pos];
+//     }
+//     return nickname;
+// }
 
 // void Server::try_register_(Client& client) {
-//     if(client.isRegistered()) //登録済みなら何もしない
+//     if(client.isRegistered())
 //         return;
-
-//     //PASS コマンドで正しいパスワードが認証済みか（authenticated_ == true）
-//     //NICK コマンドでニックネームが設定済みか（空文字でないか）
-//     //USER コマンドでユーザー名が設定済みか（空文字でないか）
 //     if(client.isAuthenticated() &&
 //         !client.getNickname().empty() &&
 //         !client.getUsername().empty())
 //     {
-//         //この瞬間から、handle_command_() にある未登録ブロック（451 エラー）を通過できるようになり、JOIN や PRIVMSG といった通常コマンドが使えるようになる
-//         client.setRegistered(true); //bool registered_;をtrueにする
+//         client.setRegistered(true);
 //         send_reply_(
-//             client.getFd(), //誰に送るか
+//             client.getFd(),
 //             ":ft_irc 001 " + client.getNickname() + " :Welcome to the Internet Relay Network " + client.getPrefix()
 //         );
 //     }
 // }
 
 // void Server::send_reply_(int fd, const std::string& line){
-//     enqueue_send_(fd, line + "\r\n");
+//     std::map<int, Client>::iterator it = _clients.find(fd);
+//     if (it != _clients.end())
+//         it->second.getSendBuffer().append(line + "\r\n");
 // }
 
-
-// //パスワード認証
-// //フォーマット `PASS <password>`
-// //引数がなければError処理 → 464 ERR_PASSWDMISMATCH（パスワード不一致）
-// //① すでに登録済みか（462）→ ② 引数が足りているか（461）→ ③ Server が持つ password_ と一致するか（不一致なら 464）
-
-// void Server::handle_pass_(Client& client, const std::vector<std::string>& params) {
-//     if(client.isRegistered()){
-//         send_reply_(
-//             client.getFd(),
-//             ":ft_irc 462 " + client.getNickname() + " :You may not reregister" //ERR_ALREADYREGISTERED (462)
+// void Server::handle_pass_(Client& client, const std::vector<std::string>& params)
+// {
+//     if(client.isRegistered())
+// 	{
+//         send_reply_(client.getFd(),
+//             	":ft_irc 462 " + client.getNickname() + 
+// 				" :You may not reregister"
 //         );
 //         return;
 //     }
 
-//     if(params.empty()){
-//         send_reply_(
-//             client.getFd(),
-//             ":ft_irc 461 * PASS :Not enough parameters" //ERR_NEEDMOREPARAMS (461) 
+//     if(params.empty())
+// 	{
+//         send_reply_(client.getFd(),
+//             	":ft_irc 461 * PASS :Not enough parameters"
 //         );
 //         return;
 //     }
-
-//     //登録前であれば、後から来た PASS の結果で前の結果を毎回上書きする
-//     if(params[0] == _password) {
-//         client.setAuthenticated(true); //passが合っているサインをつける→Clientクラスauthenticated_ = true
+//     if(params[0] == _password)
+// 	{
+//         client.setAuthenticated(true);
 //         try_register_(client);
-//     } else {
-//         client.setAuthenticated(false);  //passが間違っているサインをつける→Clientクラスauthenticated_ = false
-//         send_reply_(
-//             client.getFd(),
-//             ":ft_irc 464 * :Password incorrect"
+//     } 
+// 	else 
+// 	{
+//         client.setAuthenticated(false);
+//         send_reply_(client.getFd(),
+//             	":ft_irc 464 * :Password incorrect"
 //         );
 //     }
 // }
 
-// //ニックネーム設定
-// //フォーマット `PASS <nickname>`
-// //? クラシックな仕様では最大9文字。
-// //主なエラー:
-// // ERR_NONICKNAMEGIVEN (431)
-// // ERR_ERRONEUSNICKNAME (432)
-// // ERR_NICKNAMEINUSE (433)
-// // ERR_NICKCOLLISION (436)
-// // * NICK は 登録完了後でもいつでも名前を変更できる コマンドなので、先頭で登録済みチェックをして弾いてはいけない。
-// void Server::handle_nick_(Client& client, const std::vector<std::string>& params){
-//     if(params.empty() || params[0].empty()){
+// void Server::handle_nick_(Client& client, const std::vector<std::string>& params)
+// {
+//     if(params.empty() || params[0].empty())
+// 	{
 //         std::string target = client.getNickname().empty() ? "*" : client.getNickname();
 //         send_reply_(client.getFd(),
 //             ":ft_irc 431 " + target + " :No nickname given");
@@ -818,10 +776,16 @@ void Server::removeClient(int fd)
 //     }
 
 //     const std::string &new_nick = params[0];
-
-//     // 他のクライアントとニックネームが重複していないかチェック
+//     const std::string target = client.getNickname().empty() ? "*" : client.getNickname();
+//     const std::string initial = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz[]\\`_^{|}";
+//     if (new_nick.find_first_not_of(initial + "0123456789-") != std::string::npos ||
+//         initial.find(new_nick[0]) == std::string::npos)
+//     {
+//         send_reply_(client.getFd(), ":ft_irc 432 " + target + " :Erroneous nickname");
+//         return;
+//     }
 //     for (std::map<int, Client>::const_iterator it = _clients.begin(); it != _clients.end(); ++it){
-//         if(it->first != client.getFd() && it->second.getNickname() == new_nick){
+//         if(it->first != client.getFd() && nicknameKey(it->second.getNickname()) == nicknameKey(new_nick)){
 //             std::string target = client.getNickname().empty() ? "*" : client.getNickname();
 //             send_reply_(
 //                 client.getFd(),
@@ -831,12 +795,12 @@ void Server::removeClient(int fd)
 //         }
 //     }
 
+//     if (client.isRegistered() && client.getNickname() != new_nick)
+//         send_reply_(client.getFd(), ":" + client.getPrefix() + " NICK :" + new_nick);
 //     client.setNickname(new_nick);
 //     try_register_(client);
 // }
 
-// //ユーザー情報設定
-// //USER <username> <hostname> <servername> :<realname> の4引数が必要なので、params.size() < 4 なら 461 を返す
 // void Server::handle_user_(Client& client, const std::vector<std::string>& params) {
 //     if (client.isRegistered()) {
 //         send_reply_(client.getFd(),
@@ -844,7 +808,7 @@ void Server::removeClient(int fd)
 //         return;
 //     }
 
-//     if(params.size() < 4){
+//     if (params.size() < 4 || params[0].empty()){
 //         std::string target = client.getNickname().empty() ? "*" : client.getNickname();
 //         send_reply_(
 //             client.getFd(),
@@ -868,88 +832,47 @@ void Server::removeClient(int fd)
 //     send_reply_(client.getFd(), ":ft_irc PONG ft_irc :" + params[0]);
 // }
 
-// ============================================================
-// 8. Handle Command
-// ============================================================
-void Server::handleCommand(int fd, const Message& msg) {
-    // ① 送信元の Client を名簿から安全に探す
+void Server::handleCommand(int fd, const Message& msg)
+{
+	// fdのクライアントクラスをmapにあてる
     std::map<int, Client>::iterator it = _clients.find(fd);
+	// find()は見つからなかったらend()を返すので、このfdの要素は見つからなかったか？の判定
+	// returnは呼び出した箇所に制御が戻るだけ
     if (it == _clients.end())
         return;
 
-    // 各コマンドの関数の第1引数に渡すので後で復元
-    // Client& client = it->second;
+	// mapないにあるClient本体への参照を初期化、これによりmap内のClientが更新OK
+	// Messageで解析されているcommandを取り出す
+	// Message で解析されてるParamsを取り出す
+    Client& client 							= it->second;
+    std::string cmd 						= msg.getCommand();
+    const std::vector<std::string>& params 	= msg.getParams();
 
-    // ② コマンド名と引数を取り出す
-    std::string cmd = msg.getCommand();
-    const std::vector<std::string>& params = msg.getParams();
-
-    // ③ コマンドが空なら無視
-    // スペースだけの行（例: "   \r\n"）はコマンドが空になるため無視
-    if (cmd.empty())
-        return;
-
-    // ④ コマンド名を大文字に統一する
-    for (size_t i = 0; i < cmd.size(); ++i)
+	// コマンドについてはとにかく大文字にして入れなおす
+    for (std::size_t i = 0; i < cmd.size(); ++i)
         cmd[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(cmd[i])));
 
-    //動作確認用ログ（パース結果を表示）
-    std::cout << "=============================\n";
-    std::cout << "fd: " << fd << "\n";
-    std::cout << "cmd: " << cmd << "\n";
-    for (size_t i = 0; i < params.size(); ++i)
-        std::cout << " param[" << i << "]: " << params[i] << "\n";
-    std::cout << "=============================\n\n";
+    if (cmd.empty() || cmd == "PONG")
+        return;
 
-    // コマンドごとの振り分け
-    // if(cmd == "PASS") {
-    //     // handle_pass_(client, params);
-    // } else if (cmd == "NICK") {
-    //     // handle_nick_(client, params);
-    // } else if (cmd == "USER") {
-    //     // handle_user_(client, params);
-    // } else if (!client.isRegistered()) {
-    //     // 登録完了前に他コマンド（JOIN や PRIVMSG 等）が来たら 451 で弾く
-    //     std::string target = client.getNickname().empty() ? "*" : client.getNickname();
-    //     // send_reply_(fd, ":ft_irc 451 " + target + " :You have not registered");
-    // } else if (cmd == "PING") {
-    //     // handle_ping_(client, params);
-    // }
-    // else if (cmd == "PONG")
-    // {
-    //     // TODO: 仕様上 PONG への返信は不要（将来タイムアウト監視を入れる際にここで時刻更新）
-    //     // handle_pong_();
-    // // } else if (cmd == "JOIN") {
-    //     //TODO 登録完了後のコマンド（PING / JOIN / PRIVMSG 等をここに追加）
-    // } else
-    //     std::cout << "Unhandled command: " << cmd << std::endl;
+    // const std::string target = client.getNickname().empty() ? "*" : client.getNickname();
+
+	std::string target = client.getNickname();
+	if (target.empty())
+	{
+		target = "*";
+	}
 
     if (cmd == "PASS")
-        std::cout << "Execute PASS" << std::endl;
+        handle_pass_(client, params);
     else if (cmd == "NICK")
-        std::cout << "Execute NICK" << std::endl;
+        handle_nick_(client, params);
     else if (cmd == "USER")
-        std::cout << "Execute USER" << std::endl;
+        handle_user_(client, params);
     else if (cmd == "PING")
-        std::cout << "Execute PING" << std::endl;
-    else if (cmd == "PONG")
-        std::cout << "Execute PONG" << std::endl;
-    else if (cmd == "JOIN")
-        std::cout << "Execute JOIN" << std::endl;
-    else if (cmd == "PRIVMSG")
-        std::cout << "Execute PRIVMSG" << std::endl;
-    else if (cmd == "PART")
-        std::cout << "Execute PART" << std::endl;
-    else if (cmd == "QUIT")
-        std::cout << "Execute QUIT" << std::endl;
-    else if (cmd == "KICK")
-        std::cout << "Execute KICK" << std::endl;
-    else if (cmd == "INVITE")
-        std::cout << "Execute INVITE" << std::endl;
-    else if (cmd == "TOPIC")
-        std::cout << "Execute TOPIC" << std::endl;
-    else if (cmd == "MODE")
-        std::cout << "Execute MODE" << std::endl;
+        handle_ping_(client, params);
+    else if (!client.isRegistered())
+        send_reply_(fd, ":ft_irc 451 " + target + " :You have not registered");
     else
-        std::cout << "Unknown command: " << cmd << std::endl;
+        send_reply_(fd, ":ft_irc 421 " + target + " " + cmd + " :Unknown command");
 }
